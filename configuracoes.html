@@ -7,7 +7,7 @@
 <title>Configurações | BarberPro</title>
 <link rel="icon" href="favicon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/estilo.css?v=4">
+<link rel="stylesheet" href="css/estilo.css?v=5">
 <main>
 <h1>Configurações</h1>
 <small id="plano"></small>
@@ -17,20 +17,47 @@
   <label class="campo">WhatsApp<input id="whatsapp" type="tel" required></label>
   <label class="campo">Cidade<input id="cidade"></label>
   <label class="campo">Cor da página de agendamento<input id="cor" type="color" value="#d4af37"></label>
-  <label class="campo">Link da logo (https://...)<input id="logo_url" type="url" pattern="https://.*"></label>
+  <label class="campo" id="campo-slogan" hidden>Slogan (aparece embaixo do nome)<input id="slogan" maxlength="80" placeholder="Estilo é com a gente"></label>
+  <label class="campo">Imagem ou logo da barbearia<input id="arquivo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  <input id="logo_url" type="hidden">
+  <img id="previa" class="logo" alt="Imagem atual" hidden>
+  <p><button id="tirar" type="button" class="leve" hidden>Remover imagem</button></p>
   <button>Salvar</button>
 </form>
 <p id="aviso" role="status"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 <script>
 const campos = ['nome', 'whatsapp', 'cidade', 'cor', 'logo_url'];
 $('#f').hidden = true;
+function mostrar() {
+  const v = $('#logo_url').value;
+  if (v) $('#previa').src = v;
+  $('#previa').hidden = $('#tirar').hidden = !v;
+}
+// reduz a foto antes de guardar, para a página abrir rápido
+$('#arquivo').onchange = async e => {
+  const arquivo = e.target.files[0];
+  if (!arquivo) return;
+  try {
+    const foto = await createImageBitmap(arquivo);
+    const escala = Math.min(1, 480 / Math.max(foto.width, foto.height));
+    const tela = el('canvas');
+    tela.width = Math.max(1, Math.round(foto.width * escala)); tela.height = Math.max(1, Math.round(foto.height * escala));
+    tela.getContext('2d').drawImage(foto, 0, 0, tela.width, tela.height);
+    $('#logo_url').value = tela.toDataURL('image/webp', 0.85);
+    mostrar(); diz('Imagem pronta. Clique em Salvar.');
+  } catch { e.target.value = ''; diz('Não consegui abrir essa imagem. Use JPG ou PNG.'); }
+};
+$('#tirar').onclick = () => { $('#logo_url').value = ''; $('#arquivo').value = ''; mostrar(); diz('Clique em Salvar para remover.'); };
 (async () => {
   if (!await entrar('configuracoes')) return;
   for (const c of campos) if (shop[c]) $('#' + c).value = shop[c];
+  // o campo só aparece depois que a coluna slogan existir no banco
+  if ('slogan' in shop) { campos.push('slogan'); $('#slogan').value = shop.slogan || ''; $('#campo-slogan').hidden = false; }
+  mostrar();
   $('#f').hidden = false;
 })();
 aoEnviar($('#f'), async () => {

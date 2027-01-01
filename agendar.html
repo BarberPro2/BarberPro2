@@ -7,9 +7,12 @@
 <title>Agendar horário | BarberPro</title>
 <link rel="icon" href="favicon.svg">
 
-<link rel="stylesheet" href="css/estilo.css?v=4">
+<link rel="stylesheet" href="css/estilo.css?v=5">
 <main class="entrada">
-<h1 id="titulo">Agendar horário</h1>
+<header class="topo">
+  <h1 id="titulo">Agendar horário</h1>
+  <p id="slogan" hidden></p>
+</header>
 <form id="f" hidden>
   <label class="campo">Serviço<select id="serv" required></select></label>
   <label class="campo">Barbeiro<select id="barb" required></select></label>
@@ -27,8 +30,8 @@
 <p id="aviso" role="status"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 <script>
 const slug = new URLSearchParams(location.search).get('barbearia');
 let loja, pedido = 0;
@@ -69,6 +72,8 @@ function barbeiros() {
   $('#barb').onchange = $('#data').onchange = horas;
   barbeiros();
   $('#f').hidden = false;
+  const { data: slogan } = await db.rpc('slogan_publico', { p_slug: slug });
+  if (slogan) { $('#slogan').textContent = slogan; $('#slogan').hidden = false; }
 })();
 aoEnviar($('#f'), async () => {
   const hora = $('#hora').value, nome = $('#nome').value.trim(), zap = digitos($('#zap').value);
