@@ -7,7 +7,7 @@
 <title>Criar conta | BarberPro</title>
 <link rel="icon" href="favicon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/estilo.css?v=4">
+<link rel="stylesheet" href="css/estilo.css?v=5">
 <main class="entrada">
 <h1>Criar conta</h1>
 <form id="f">
@@ -17,14 +17,14 @@
   <label class="campo">Cidade<input id="cidade" required></label>
   <label class="campo">E-mail<input id="email" type="email" autocomplete="email" required></label>
   <label class="campo">Senha (mínimo 8)<input id="senha" type="password" minlength="8" autocomplete="new-password" required></label>
-  <button>Começar teste de 14 dias</button>
+  <button>Começar teste de 7 dias</button>
 </form>
 <p><a href="login.html">Já tenho conta</a></p>
 <p id="aviso" role="status"></p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=4"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/config.js?v=5"></script>
+<script src="js/app.js?v=5"></script>
 <script>
 aoEnviar($('#f'), async () => {
   const v = id => $('#' + id).value.trim();
