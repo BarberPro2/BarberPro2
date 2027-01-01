@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Serviços | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Serviços</h1>
+<small id="plano"></small>
+
+<div id="lista"><p class="vazio">Carregando...</p></div>
+<form id="f">
+  <h2 id="modo">Novo serviço</h2>
+  <input id="nome" placeholder="Nome (ex.: Corte + barba)" aria-label="Nome" required>
+  <input id="descricao" placeholder="Descrição" aria-label="Descrição">
+  <input id="preco" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço" aria-label="Preço" required>
+  <input id="duracao" type="number" min="5" max="480" step="5" placeholder="Duração em minutos" aria-label="Duração em minutos" required>
+  <label><input id="ativo" type="checkbox" checked>Ativo</label><br>
+  <button>Salvar</button> <button type="reset" class="leve">Limpar</button>
+</form>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+let editando = null;
+async function listar() {
+  const itens = ok(await db.from('services').select('*').eq('barbershop_id', shop.id).order('nome'));
+  $('#lista').textContent = '';
+  if (!itens.length) $('#lista').append(el('p', 'Nenhum serviço ainda. Cadastre o primeiro abaixo.', 'vazio'));
+  for (const s of itens) {
+    const linha = el('div', null, 'item'), info = el('div'), ed = el('button', 'Editar', 'leve'), ap = el('button', 'Excluir', 'perigo');
+    info.append(el('b', s.nome), el('small', `${reais(s.preco)} | ${s.duracao_min} min${s.ativo ? '' : ' | inativo'}`));
+    ed.onclick = () => { editando = s.id; $('#modo').textContent = 'Editar ' + s.nome; $('#nome').value = s.nome; $('#descricao').value = s.descricao || ''; $('#preco').value = s.preco; $('#duracao').value = s.duracao_min; $('#ativo').checked = s.ativo; $('#f').scrollIntoView({ behavior: 'smooth' }); };
+    ap.onclick = () => ocupado(ap, async () => {
+      if (!confirm(`Excluir ${s.nome}?`)) return;
+      const { error } = await db.from('services').delete().eq('id', s.id);
+      if (error) return diz('Não excluiu. Se já há agendamentos, marque como inativo.', true);
+      if (editando === s.id) $('#f').reset();
+      await listar();
+    });
+    linha.append(info, ed, ap); $('#lista').append(linha);
+  }
+}
+$('#f').onreset = () => { editando = null; $('#modo').textContent = 'Novo serviço'; };
+aoEnviar($('#f'), async () => {
+  const s = { barbershop_id: shop.id, nome: $('#nome').value.trim(), descricao: $('#descricao').value.trim(), preco: $('#preco').value, duracao_min: $('#duracao').value, ativo: $('#ativo').checked };
+  ok(await (editando ? db.from('services').update(s).eq('id', editando) : db.from('services').insert(s)).select().single());
+  $('#f').reset(); diz('Serviço salvo.'); await listar();
+});
+(async () => { if (await entrar('servicos')) listar(); })();
+</script>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Administrador | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Administrador</h1>
+<div class="card" id="resumo">Carregando...</div>
+<input id="busca" type="search" placeholder="Pesquisar barbearia, dono, e-mail ou WhatsApp" aria-label="Pesquisar">
+<div id="lista"></div>
+<p><button id="sair" class="leve">Sair</button></p>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+$('#sair').onclick = sairDaConta;
+const conta = async t => ok(await db.from(t).select('id', { count: 'exact', head: true }));
+const umMesDepois = data => { const d = new Date((data > dataISO() ? data : dataISO()) + 'T00:00'), dia = d.getDate(); d.setMonth(d.getMonth() + 1); if (d.getDate() !== dia) d.setDate(0); return dataISO(d); };
+const atrasoDe = s => Math.round((new Date(dataISO() + 'T00:00') - new Date(s.vence_em + 'T00:00')) / 864e5);
+async function listar() {
+  const lojas = await tudo(() => db.from('barbershops').select('*, profiles(nome,email), subscriptions(*, plans(preco))').order('criado_em'));
+  const assin = l => [].concat(l.subscriptions)[0];
+  $('#resumo').textContent = `${lojas.length} barbearias | ${await conta('customers')} clientes | ${await conta('appointments')} agendamentos | Receita mensal estimada: ${reais(lojas.filter(l => assin(l)?.status === 'ativa').reduce((s, l) => s + Number(assin(l).plans.preco), 0))}`;
+  $('#lista').textContent = '';
+  // suspensas e vencidas primeiro
+  const urgencia = l => { const s = assin(l); return !s ? -1e9 : s.status === 'suspensa' ? 1e9 : atrasoDe(s); };
+  lojas.sort((a, b) => urgencia(b) - urgencia(a));
+  for (const l of lojas) {
+    const s = assin(l), card = el('div', null, 'card'), dono = `${l.profiles?.nome || ''} | ${l.profiles?.email || ''} | ${l.whatsapp}`;
+    card.dataset.busca = `${l.nome} ${dono} ${l.slug}`.toLowerCase();
+    card.append(el('b', l.nome), el('small', dono));
+    if (s) {
+      const atraso = atrasoDe(s);
+      if (s.status === 'suspensa') card.append(el('p', 'SUSPENSA (painel bloqueado)', 'alerta'));
+      else if (atraso > 0) card.append(el('p', `VENCIDA há ${atraso} dia(s)${atraso > TOLERANCIA_DIAS ? ' (painel bloqueado)' : ''}`, 'alerta'));
+    }
+    const ap = el('button', 'Excluir', 'perigo'), acoes = el('div', null, 'acoes');
+    if (s) {
+      const plano = el('select'), status = el('select'), venc = el('input'), campos = el('div', null, 'linha');
+      for (const p of ['basico', 'profissional', 'premium']) plano.add(new Option(p, p, false, p === s.plan_id));
+      for (const p of ['teste', 'ativa', 'suspensa']) status.add(new Option(p, p, false, p === s.status));
+      venc.type = 'date'; venc.value = s.vence_em;
+      for (const [rotulo, campo] of [['Plano', plano], ['Status', status], ['Vence em', venc]]) { const lb = el('label', rotulo, 'campo'); lb.append(campo); campos.append(lb); }
+      const salvar = el('button', 'Salvar'), pagar = el('button', 'Registrar pagamento', 'leve');
+      salvar.onclick = () => ocupado(salvar, async () => { ok(await db.from('subscriptions').update({ plan_id: plano.value, status: status.value, vence_em: venc.value }).eq('barbershop_id', l.id).select().single()); diz('Assinatura salva.'); await listar(); });
+      pagar.onclick = () => ocupado(pagar, async () => {
+        const v = Number(prompt('Valor recebido', s.plans.preco)?.replace(',', '.'));
+        if (!(v > 0)) return;
+        ok(await db.from('payments').insert({ barbershop_id: l.id, valor: v }));
+        const novo = umMesDepois(s.vence_em);
+        ok(await db.from('subscriptions').update({ status: 'ativa', vence_em: novo }).eq('barbershop_id', l.id).select().single());
+        await listar();
+        diz(`Pagamento registrado. Plano ativo até ${dataBR(novo)}.`);
+      });
+      card.append(campos); acoes.append(salvar, pagar);
+    } else card.append(el('small', 'Sem assinatura.'));
+    ap.onclick = () => ocupado(ap, async () => {
+      if (prompt(`Para apagar tudo, digite: ${l.slug}`) !== l.slug) return;
+      ok(await db.from('appointments').delete().eq('barbershop_id', l.id));
+      ok(await db.from('barbershops').delete().eq('id', l.id));
+      await listar();
+    });
+    acoes.append(ap); card.append(acoes); $('#lista').append(card);
+  }
+  filtrar();
+}
+const filtrar = () => { const t = $('#busca').value.toLowerCase().trim(); for (const d of $('#lista').children) d.hidden = !d.dataset.busca.includes(t); };
+$('#busca').oninput = filtrar;
+(async () => {
+  const { data: { user } } = await db.auth.getUser();
+  if (!user || !ok(await db.from('profiles').select('super_admin').eq('id', user.id).maybeSingle())?.super_admin) return location.replace('login.html');
+  await listar();
+})();
+</script>
+</html>

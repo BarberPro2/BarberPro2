@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Meu plano | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Meu plano</h1>
+<small id="plano"></small>
+
+<div id="lista"></div>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+(async () => {
+  if (!await entrar('assinatura')) return;
+  for (const p of ok(await db.from('plans').select('*').order('preco'))) {
+    const atual = p.id === assinatura.plan_id;
+    const card = el('div', `${p.nome}: ${reais(p.preco)}/mês, ${p.max_barbeiros ? 'até ' + p.max_barbeiros + ' barbeiro(s)' : 'barbeiros ilimitados'}${atual ? ' (seu plano)' : ''}`, 'card');
+    const msg = `Olá! Sou da barbearia ${shop.nome} e quero ${atual ? 'pagar/renovar' : 'mudar para'} o plano ${p.nome} (${reais(p.preco)}/mês).`;
+    const acoes = el('div', null, 'acoes');
+    acoes.append(linkSuporte(msg, atual ? 'Pagar ou renovar' : 'Quero este plano'));
+    card.append(acoes); $('#lista').append(card);
+  }
+  $('#lista').append(el('p', 'O pagamento é combinado pelo WhatsApp do suporte. Depois de confirmado, seu plano é liberado e o pagamento aparece abaixo.'), linkSuporte(`Olá! Sou da barbearia ${shop.nome} e tenho uma dúvida sobre o BarberPro.`), el('h2', 'Pagamentos'));
+  const pagos = ok(await db.from('payments').select('*').eq('barbershop_id', shop.id).order('pago_em', { ascending: false }));
+  for (const p of pagos) $('#lista').append(el('div', `${dataBR(p.pago_em)} | ${reais(p.valor)}`, 'card'));
+  if (!pagos.length) $('#lista').append(el('p', 'Nenhum pagamento registrado.', 'vazio'));
+})();
+</script>
+</html>

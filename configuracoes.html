@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Configurações | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Configurações</h1>
+<small id="plano"></small>
+
+<form id="f">
+  <label class="campo">Nome da barbearia<input id="nome" required maxlength="80"></label>
+  <label class="campo">WhatsApp<input id="whatsapp" type="tel" required></label>
+  <label class="campo">Cidade<input id="cidade"></label>
+  <label class="campo">Cor da página de agendamento<input id="cor" type="color" value="#d4af37"></label>
+  <label class="campo">Link da logo (https://...)<input id="logo_url" type="url" pattern="https://.*"></label>
+  <button>Salvar</button>
+</form>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+const campos = ['nome', 'whatsapp', 'cidade', 'cor', 'logo_url'];
+$('#f').hidden = true;
+(async () => {
+  if (!await entrar('configuracoes')) return;
+  for (const c of campos) if (shop[c]) $('#' + c).value = shop[c];
+  $('#f').hidden = false;
+})();
+aoEnviar($('#f'), async () => {
+  const dados = Object.fromEntries(campos.map(c => [c, $('#' + c).value.trim()]));
+  if (!zapValido(dados.whatsapp)) return diz('Confira o WhatsApp: DDD + número.');
+  dados.whatsapp = digitos(dados.whatsapp);
+  Object.assign(shop, ok(await db.from('barbershops').update(dados).eq('id', shop.id).select().single()));
+  diz('Salvo.');
+});
+</script>
+</html>

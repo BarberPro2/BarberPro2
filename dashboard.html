@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Dashboard | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Dashboard</h1>
+<small id="plano"></small>
+
+<div class="grade" id="cards"></div>
+<h2>Próximos horários</h2>
+<div id="lista"><p class="vazio">Carregando...</p></div>
+<div class="card">Seu link de agendamento (envie no WhatsApp e Instagram):
+  <div id="link" class="link"></div>
+  <div class="acoes"><button id="copiar" type="button">Copiar link</button><span id="compartilhar"></span></div>
+</div>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+(async () => {
+  if (!await entrar('dashboard')) return;
+  const url = new URL('agendar.html?barbearia=' + encodeURIComponent(shop.slug), location.href).href;
+  $('#link').append(linkFora(url, url));
+  $('#compartilhar').append(linkFora('Enviar no WhatsApp', 'https://wa.me/?text=' + encodeURIComponent(`Agende seu horário na ${shop.nome}: ${url}`), 'botao leve'));
+  $('#copiar').onclick = () => navigator.clipboard.writeText(url).then(() => diz('Link copiado.'), () => diz('Não deu para copiar. Selecione o link acima.'));
+
+  const agora = new Date(), hoje = dataISO(agora), mesAtual = hoje.slice(0, 7);
+  const marca = `${hoje}T${String(agora.getHours()).padStart(2, '0')}:${String(agora.getMinutes()).padStart(2, '0')}`;
+  const ags = await tudo(() => db.from('appointments').select('*, customers(nome), barbers(nome), services(nome)')
+    .eq('barbershop_id', shop.id).gte('inicio', mesAtual + '-01').neq('status', 'cancelado').order('inicio'));
+  const clientes = ok(await db.from('customers').select('id', { count: 'exact', head: true }).eq('barbershop_id', shop.id));
+  const dia = ags.filter(a => a.inicio.startsWith(hoje));
+  const mes = ags.filter(a => a.status === 'concluido' && a.inicio.startsWith(mesAtual));
+  for (const [t, v] of [['Hoje', dia.length], ['Pendentes hoje', dia.filter(a => a.status === 'aguardando').length],
+    ['Confirmados hoje', dia.filter(a => a.status === 'confirmado').length], ['Clientes', clientes], ['Faturamento do mês', reais(mes.reduce((s, a) => s + Number(a.valor), 0))]]) {
+    const c = el('div', t, 'card'); c.append(el('b', v)); $('#cards').append(c);
+  }
+  const prox = ags.filter(a => a.status !== 'concluido' && a.inicio.slice(0, 16) >= marca).slice(0, 8);
+  $('#lista').textContent = '';
+  for (const a of prox) {
+    const c = el('div', null, 'item ' + a.status), info = el('div');
+    info.append(el('b', `${quando(a.inicio)} | ${a.customers.nome}`), el('small', `${a.services.nome} com ${a.barbers.nome} (${a.status})`));
+    c.append(info); $('#lista').append(c);
+  }
+  if (!prox.length) $('#lista').append(el('p', 'Nenhum horário marcado.', 'vazio'));
+})();
+</script>
+</html>

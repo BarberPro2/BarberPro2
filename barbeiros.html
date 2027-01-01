@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Barbeiros | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Barbeiros</h1>
+<small id="plano"></small>
+
+<div id="lista"><p class="vazio">Carregando...</p></div>
+<form id="f">
+  <h2 id="modo">Novo barbeiro</h2>
+  <input id="nome" placeholder="Nome" aria-label="Nome" required>
+  <input id="whatsapp" type="tel" placeholder="WhatsApp" aria-label="WhatsApp">
+  <input id="especialidade" placeholder="Especialidade" aria-label="Especialidade">
+  <h2>Serviços que faz</h2><div id="servicos"></div>
+  <h2>Dias de trabalho</h2><div id="dias"></div>
+  <div class="linha">
+    <label class="campo">Entrada<input id="inicio" type="time" value="09:00" required></label>
+    <label class="campo">Saída<input id="fim" type="time" value="19:00" required></label>
+    <label class="campo">Almoço de (opcional)<input id="a1" type="time"></label>
+    <label class="campo">Almoço até<input id="a2" type="time"></label>
+  </div>
+  <label class="campo">Dar folga em uma data (opcional)<input id="folga" type="date"></label>
+  <div id="folgas" class="acoes"></div>
+  <label><input id="ativo" type="checkbox" checked>Ativo</label><br>
+  <button>Salvar</button> <button type="reset" class="leve">Limpar</button>
+</form>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+let editando = null;
+const marca = (caixa, valor, texto, on) => { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.value = valor; i.defaultChecked = on; l.append(i, texto); $(caixa).append(l); };
+const marcados = c => $$(c + ' input:checked').map(i => i.value);
+['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].forEach((d, i) => marca('#dias', i, d, i > 0));
+
+async function folgas() {
+  $('#folgas').textContent = '';
+  const id = editando;
+  if (!id) return;
+  const lista = ok(await db.from('time_off').select('data').eq('barber_id', id).gte('data', dataISO()).order('data'));
+  if (id !== editando) return;
+  $('#folgas').textContent = '';
+  for (const f of lista) {
+    const b = el('button', `Folga ${dataBR(f.data)} ✕`, 'leve'); b.type = 'button';
+    b.onclick = () => ocupado(b, async () => {
+      if (!confirm(`Remover a folga de ${dataBR(f.data)}?`)) return;
+      ok(await db.from('time_off').delete().eq('barber_id', id).eq('data', f.data)); await folgas();
+    });
+    $('#folgas').append(b);
+  }
+}
+
+// troca os vínculos do barbeiro; se a gravação falhar, devolve os antigos
+async function trocar(tabela, barbeiro, novas) {
+  const antigas = ok(await db.from(tabela).select('*').eq('barber_id', barbeiro));
+  ok(await db.from(tabela).delete().eq('barber_id', barbeiro));
+  if (!novas.length) return;
+  const { error } = await db.from(tabela).insert(novas);
+  if (!error) return;
+  if (antigas.length) await db.from(tabela).insert(antigas);
+  ok({ error });
+}
+
+async function listar() {
+  const itens = ok(await db.from('barbers').select('*, barber_services(service_id), working_hours(*)').eq('barbershop_id', shop.id).order('nome'));
+  $('#lista').textContent = '';
+  if (!itens.length) $('#lista').append(el('p', 'Nenhum barbeiro ainda. Cadastre o primeiro abaixo.', 'vazio'));
+  for (const b of itens) {
+    const linha = el('div', null, 'item'), info = el('div'), ed = el('button', 'Editar', 'leve');
+    info.append(el('b', b.nome), el('small', `${b.especialidade || ''}${b.ativo ? '' : ' | inativo'}`));
+    ed.onclick = () => {
+      $('#f').reset(); editando = b.id; $('#modo').textContent = 'Editar ' + b.nome;
+      for (const c of ['nome', 'whatsapp', 'especialidade']) $('#' + c).value = b[c] || '';
+      $('#ativo').checked = b.ativo;
+      const feitos = b.barber_services.map(x => String(x.service_id)), h = [...b.working_hours].sort((x, y) => x.dia_semana - y.dia_semana || x.inicio.localeCompare(y.inicio));
+      $$('#servicos input').forEach(i => i.checked = feitos.includes(i.value));
+      $$('#dias input').forEach(i => i.checked = h.some(x => x.dia_semana == i.value));
+      const dia = h.filter(x => x.dia_semana === h[0]?.dia_semana);
+      if (dia.length) { $('#inicio').value = dia[0].inicio.slice(0, 5); $('#fim').value = dia.at(-1).fim.slice(0, 5); }
+      if (dia.length > 1) { $('#a1').value = dia[0].fim.slice(0, 5); $('#a2').value = dia[1].inicio.slice(0, 5); }
+      folgas();
+      $('#f').scrollIntoView({ behavior: 'smooth' });
+    };
+    linha.append(info, ed); $('#lista').append(linha);
+  }
+}
+
+$('#f').onreset = () => { editando = null; $('#modo').textContent = 'Novo barbeiro'; $('#folgas').textContent = ''; };
+aoEnviar($('#f'), async () => {
+  const [i, f, a1, a2] = ['inicio', 'fim', 'a1', 'a2'].map(x => $('#' + x).value);
+  if (f <= i || ((a1 || a2) && !(i < a1 && a1 < a2 && a2 < f))) return diz('Confira os horários de trabalho e de almoço.');
+  const b = { barbershop_id: shop.id, nome: $('#nome').value.trim(), whatsapp: digitos($('#whatsapp').value), especialidade: $('#especialidade').value.trim(), ativo: $('#ativo').checked };
+  const salvo = ok(await (editando ? db.from('barbers').update(b).eq('id', editando) : db.from('barbers').insert(b)).select().single());
+  editando = salvo.id;
+  const base = { barbershop_id: shop.id, barber_id: salvo.id };
+  await trocar('barber_services', salvo.id, marcados('#servicos').map(id => ({ ...base, service_id: id })));
+  await trocar('working_hours', salvo.id, marcados('#dias').flatMap(d => (a1 ? [[i, a1], [a2, f]] : [[i, f]]).map(([inicio, fim]) => ({ ...base, dia_semana: Number(d), inicio, fim }))));
+  const folga = $('#folga').value;
+  if (folga && !ok(await db.from('time_off').select('data').eq('barber_id', salvo.id).eq('data', folga)).length)
+    ok(await db.from('time_off').insert({ ...base, data: folga }));
+  $('#f').reset(); diz('Barbeiro salvo.'); await listar();
+});
+(async () => {
+  if (!await entrar('barbeiros')) return;
+  for (const s of ok(await db.from('services').select('id,nome').eq('barbershop_id', shop.id).order('nome'))) marca('#servicos', s.id, s.nome, false);
+  if (!$('#servicos').children.length) { const a = el('a', 'Cadastre os serviços primeiro.'); a.href = 'servicos.html'; $('#servicos').append(a); }
+  listar();
+})();
+</script>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Nova senha | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main class="entrada">
+<h1>Criar nova senha</h1>
+<form id="f" hidden>
+  <label class="campo">Nova senha (mínimo 8)<input id="senha" type="password" minlength="8" autocomplete="new-password" required></label>
+  <button>Salvar senha</button>
+</form>
+<p><a href="login.html">Voltar para o login</a></p>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+const liberar = sessao => { if (sessao) { $('#f').hidden = false; diz(''); } };
+db.auth.onAuthStateChange((_, sessao) => liberar(sessao));
+db.auth.getSession().then(({ data }) => data.session ? liberar(data.session) : diz('Abra esta página pelo link enviado ao seu e-mail. Se expirou, peça outro.', true));
+aoEnviar($('#f'), async () => {
+  ok(await db.auth.updateUser({ password: $('#senha').value }));
+  location.href = 'dashboard.html';
+});
+</script>
+</html>

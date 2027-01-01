@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Clientes | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Clientes</h1>
+<small id="plano"></small>
+
+<input id="busca" type="search" placeholder="Pesquisar nome ou WhatsApp" aria-label="Pesquisar cliente">
+<small id="total"></small>
+<div id="lista"><p class="vazio">Carregando...</p></div>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+const simples = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+(async () => {
+  if (!await entrar('clientes')) return;
+  const cs = await tudo(() => db.from('customers').select('*, appointments(inicio,status,valor, services(nome))').eq('barbershop_id', shop.id).order('nome'));
+  $('#lista').textContent = '';
+  $('#total').textContent = `${cs.length} cliente(s)`;
+  if (!cs.length) $('#lista').append(el('p', 'Os clientes aparecem aqui depois do primeiro agendamento.', 'vazio'));
+  for (const c of cs) {
+    const ags = [...c.appointments].sort((a, b) => b.inicio.localeCompare(a.inicio));
+    const feitos = ags.filter(a => a.status === 'concluido');
+    const card = el('details', null, 'card'), obs = el('textarea'), b = el('button', 'Salvar observação'), acoes = el('div', null, 'acoes');
+    card.dataset.nome = simples(c.nome); card.dataset.zap = digitos(c.whatsapp);
+    card.append(el('summary', `${c.nome} | ${c.whatsapp}`), el('p', `Total gasto: ${reais(feitos.reduce((s, a) => s + Number(a.valor), 0))} | Visitas: ${feitos.length} | Última: ${feitos[0] ? dataBR(feitos[0].inicio) : 'nenhuma'}`));
+    for (const a of ags) card.append(el('small', `${dataBR(a.inicio)} - ${a.services.nome} (${a.status})`));
+    obs.value = c.observacoes || ''; obs.setAttribute('aria-label', 'Observação');
+    b.onclick = () => ocupado(b, async () => { ok(await db.from('customers').update({ observacoes: obs.value }).eq('id', c.id).select().single()); diz('Salvo.'); });
+    acoes.append(b, linkFora('Chamar no WhatsApp', linkZap(c.whatsapp), 'botao leve'));
+    card.append(obs, acoes); $('#lista').append(card);
+  }
+  $('#busca').oninput = () => {
+    const t = simples($('#busca').value.trim()), n = digitos(t);
+    for (const d of $$('#lista details')) d.hidden = !(d.dataset.nome.includes(t) || (n && !/[a-z]/.test(t) && d.dataset.zap.includes(n)));
+  };
+})();
+</script>
+</html>

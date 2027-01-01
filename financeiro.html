@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Financeiro | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Financeiro</h1>
+<small id="plano"></small>
+
+<div class="grade" id="cards"></div>
+<div id="lista"></div>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+(async () => {
+  if (!await entrar('financeiro')) return;
+  if (assinatura.plan_id === 'basico') return diz('Relatórios disponíveis nos planos Profissional e Premium.', true);
+  const ags = await tudo(() => db.from('appointments').select('inicio,valor, barbers(nome)').eq('barbershop_id', shop.id).eq('status', 'concluido').order('inicio', { ascending: false }));
+  if (!ags.length) return $('#lista').append(el('p', 'O faturamento aparece quando um horário é marcado como concluído.', 'vazio'));
+  const somar = (lista, chave) => lista.reduce((m, a) => (m[chave(a)] = (m[chave(a)] || 0) + Number(a.valor), m), {});
+  const total = ags.reduce((s, a) => s + Number(a.valor), 0);
+  for (const [t, v] of [['Total faturado', reais(total)], ['Atendimentos', ags.length], ['Ticket médio', reais(total / ags.length)]]) {
+    const c = el('div', t, 'card'); c.append(el('b', v)); $('#cards').append(c);
+  }
+  const grafico = (titulo, pares) => {
+    const max = Math.max(...pares.map(p => p[1]), 1);
+    $('#lista').append(el('h2', titulo));
+    for (const [nome, v] of pares) { const c = el('div', `${nome}: ${reais(v)}`, 'card'), b = el('div', null, 'barra'); b.style.width = (v / max * 100) + '%'; c.append(b); $('#lista').append(c); }
+  };
+  grafico('Por mês', Object.entries(somar(ags, a => a.inicio.slice(0, 7))).map(([m, v]) => [m.split('-').reverse().join('/'), v]));
+  const mes = ags.filter(a => a.inicio.startsWith(dataISO().slice(0, 7)));
+  if (mes.length) grafico('Por barbeiro neste mês', Object.entries(somar(mes, a => a.barbers.nome)).sort((a, b) => b[1] - a[1]));
+})();
+</script>
+</html>

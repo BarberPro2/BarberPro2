@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Agenda | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main>
+<h1>Agenda</h1>
+<small id="plano"></small>
+
+<div class="card">
+  <div class="linha">
+    <label class="campo">Data<input id="data" type="date"></label>
+    <label class="campo">Período<select id="periodo"><option value="1">Dia</option><option value="7">7 dias</option><option value="31">31 dias</option></select></label>
+    <label class="campo">Barbeiro<select id="filtro"><option value="">Todos</option></select></label>
+  </div>
+  <div class="acoes"><button id="antes" class="leve" type="button">← Anterior</button><button id="hoje" class="leve" type="button">Hoje</button><button id="depois" class="leve" type="button">Próximo →</button></div>
+</div>
+<small id="resumo"></small>
+<div id="lista"><p class="vazio">Carregando...</p></div>
+<form id="f">
+  <h2 id="modo">Novo agendamento</h2>
+  <input id="nome" placeholder="Nome do cliente" aria-label="Nome do cliente" required>
+  <input id="zap" type="tel" placeholder="WhatsApp com DDD" aria-label="WhatsApp com DDD" required>
+  <select id="barb" aria-label="Barbeiro" required><option value="">Escolha o barbeiro</option></select>
+  <select id="serv" aria-label="Serviço" required><option value="">Escolha o serviço</option></select>
+  <input id="inicio" type="datetime-local" aria-label="Data e hora" required>
+  <input id="obs" placeholder="Observações" aria-label="Observações">
+  <button>Salvar</button> <button type="reset" class="leve">Limpar</button>
+</form>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+let editando = null, pedido = 0;
+const STATUS = ['aguardando', 'confirmado', 'concluido', 'cancelado'];
+// um barbeiro ou serviço desativado ainda precisa aparecer ao remarcar
+const escolher = (sel, id, nome) => { const s = $(sel); if (![...s.options].some(o => o.value === id)) s.add(new Option(nome + ' (inativo)', id)); s.value = id; };
+
+async function listar() {
+  if (!$('#data').value) return;
+  const vez = ++pedido, ate = new Date($('#data').value + 'T00:00');
+  ate.setDate(ate.getDate() + Number($('#periodo').value));
+  let ags = await tudo(() => db.from('appointments').select('*, customers(nome,whatsapp), barbers(nome), services(nome)').eq('barbershop_id', shop.id)
+    .gte('inicio', $('#data').value).lt('inicio', dataISO(ate)).order('inicio'));
+  if (vez !== pedido) return; // chegou uma busca mais nova
+  if ($('#filtro').value) ags = ags.filter(a => a.barber_id === $('#filtro').value);
+  const validos = ags.filter(a => a.status !== 'cancelado');
+  $('#resumo').textContent = `${validos.length} horário(s) | ${reais(validos.reduce((s, a) => s + Number(a.valor), 0))} previsto`;
+  $('#lista').textContent = '';
+  if (!ags.length) $('#lista').append(el('p', 'Nenhum horário neste período.', 'vazio'));
+  for (const a of ags) {
+    const linha = el('div', null, 'item ' + a.status), info = el('div'), st = el('select'), ed = el('button', 'Remarcar', 'leve');
+    info.append(el('b', `${quando(a.inicio)} | ${a.customers.nome}`), el('small', `${a.services.nome} com ${a.barbers.nome} | ${reais(a.valor)} ${a.observacoes || ''}`));
+    st.setAttribute('aria-label', 'Status');
+    for (const s of STATUS) st.add(new Option(s, s, false, s === a.status));
+    st.onchange = async () => {
+      if (st.value === 'cancelado' && !confirm(`Cancelar o horário de ${a.customers.nome}?`)) return st.value = a.status;
+      const { error } = await db.from('appointments').update({ status: st.value }).eq('id', a.id);
+      if (error) diz(traduz(error.message), true);
+      listar();
+    };
+    ed.onclick = () => {
+      $('#f').reset(); editando = a; $('#modo').textContent = 'Remarcar';
+      $('#nome').value = a.customers.nome; $('#zap').value = a.customers.whatsapp; $('#inicio').value = a.inicio.slice(0, 16); $('#obs').value = a.observacoes || '';
+      escolher('#barb', a.barber_id, a.barbers.nome); escolher('#serv', a.service_id, a.services.nome);
+      $('#f').scrollIntoView({ behavior: 'smooth' });
+    };
+    const msg = `Olá, ${a.customers.nome}! Lembrando do seu horário na ${shop.nome}: ${a.services.nome} com ${a.barbers.nome} em ${quando(a.inicio)}.`;
+    linha.append(info, st, ed, linkFora('WhatsApp', linkZap(a.customers.whatsapp, msg), 'botao leve')); $('#lista').append(linha);
+  }
+}
+
+$('#f').onreset = () => { editando = null; $('#modo').textContent = 'Novo agendamento'; };
+aoEnviar($('#f'), async () => {
+  const whatsapp = digitos($('#zap').value), nome = $('#nome').value.trim();
+  if (!zapValido(whatsapp)) return diz('Confira o WhatsApp: DDD + número.');
+  let c = ok(await db.from('customers').select('id,nome').eq('barbershop_id', shop.id).eq('whatsapp', whatsapp).limit(1))[0];
+  let nota = '';
+  if (!c) c = ok(await db.from('customers').insert({ barbershop_id: shop.id, nome, whatsapp }).select().single());
+  else if (c.nome !== nome) {
+    if (editando?.customer_id === c.id) ok(await db.from('customers').update({ nome }).eq('id', c.id).select().single());
+    else nota = ` Esse WhatsApp já é de ${c.nome}.`;
+  }
+  const a = { barbershop_id: shop.id, customer_id: c.id, barber_id: $('#barb').value, service_id: $('#serv').value, inicio: $('#inicio').value, observacoes: $('#obs').value };
+  // remarcar sem trocar o serviço mantém o valor combinado
+  if (!editando || editando.service_id !== a.service_id) a.valor = ok(await db.from('services').select('preco').eq('id', a.service_id).single()).preco;
+  ok(await (editando ? db.from('appointments').update(a).eq('id', editando.id) : db.from('appointments').insert(a)));
+  $('#data').value = a.inicio.slice(0, 10);
+  $('#f').reset(); diz('Salvo.' + nota); await listar();
+});
+
+const andar = passo => { const d = new Date(($('#data').value || dataISO()) + 'T00:00'); d.setDate(d.getDate() + passo * Number($('#periodo').value)); $('#data').value = dataISO(d); listar(); };
+(async () => {
+  if (!await entrar('agenda')) return;
+  for (const [sel, t] of [['#barb', 'barbers'], ['#serv', 'services']])
+    for (const x of ok(await db.from(t).select('id,nome,ativo').eq('barbershop_id', shop.id).order('nome'))) {
+      if (x.ativo) $(sel).add(new Option(x.nome, x.id));
+      if (sel === '#barb') $('#filtro').add(new Option(x.nome, x.id));
+    }
+  $('#data').value = dataISO();
+  $('#data').onchange = $('#periodo').onchange = $('#filtro').onchange = listar;
+  $('#antes').onclick = () => andar(-1); $('#depois').onclick = () => andar(1);
+  $('#hoje').onclick = () => { $('#data').value = dataISO(); listar(); };
+  listar();
+})();
+</script>
+</html>

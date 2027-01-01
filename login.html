@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0d0f">
+<meta name="robots" content="noindex">
+<title>Entrar | BarberPro</title>
+<link rel="icon" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/estilo.css?v=4">
+<main class="entrada">
+<h1>Entrar</h1>
+<form id="f">
+  <label class="campo">E-mail<input id="email" type="email" autocomplete="email" required></label>
+  <label class="campo">Senha<input id="senha" type="password" autocomplete="current-password" required></label>
+  <button>Entrar</button>
+</form>
+<p><button id="esqueci" class="leve" type="button">Esqueci a senha</button></p>
+<p><a href="cadastro.html">Criar conta da barbearia</a></p>
+<p id="aviso" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/config.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
+<script>
+db.auth.getSession().then(({ data }) => { if (data.session) location.replace('dashboard.html'); });
+aoEnviar($('#f'), async () => {
+  ok(await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#senha').value }));
+  location.href = 'dashboard.html';
+});
+$('#esqueci').onclick = e => ocupado(e.target, async () => {
+  const email = $('#email').value.trim();
+  if (!email) { $('#email').focus(); return diz('Digite seu e-mail primeiro.'); }
+  ok(await db.auth.resetPasswordForEmail(email, { redirectTo: new URL('redefinir.html', location.href).href }));
+  diz('Se esse e-mail tiver conta, você vai receber um link para criar outra senha.', true);
+});
+</script>
+</html>
